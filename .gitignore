@@ -1,0 +1,17 @@
+# Python environment
+.venv/
+__pycache__/
+*.pyc
+.idea/
+.DS_Store
+
+# Original dataset
+dataset/car_price_dataset.csv
+
+# Older model
+models/vehicle_price_model.pkl
+
+# Local prediction history
+database/*.db
+database/*.sqlite
+database/*.sqlite3
