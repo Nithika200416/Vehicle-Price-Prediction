@@ -1,4 +1,3 @@
-
 import base64
 from pathlib import Path
 
@@ -493,6 +492,11 @@ st.divider()
 
 page = st.session_state.selected_page
 
+# Keep the most recent prediction available throughout this Streamlit session.
+# The database is also used as a fallback if the session state is reset.
+if "last_prediction" not in st.session_state:
+    st.session_state["last_prediction"] = None
+
 
 # =========================================================
 # HOME PAGE
@@ -964,9 +968,9 @@ elif page == "Predict":
     if st.button(
         "✦ ESTIMATE VEHICLE PRICE",
         type="primary",
-        width="stretch"
+        width="stretch",
+        key="estimate_vehicle_price"
     ):
-
         vehicle = {
             "Brand": brand,
             "Model": vehicle_model,
@@ -985,6 +989,8 @@ elif page == "Predict":
         try:
             prediction = predict_vehicle(vehicle)
 
+            # Save once for this button submission, then retain the result
+            # separately so ordinary Streamlit reruns do not erase it.
             save_prediction(
                 brand,
                 vehicle_model,
@@ -996,48 +1002,76 @@ elif page == "Predict":
                 prediction
             )
 
-            st.divider()
-            section_title("YOUR VEHICLE VALUATION", "Estimated Price")
-
-            render_html(
-                f"""
-                <div class="price-result">
-                    <div class="price-result-label">
-                        ESTIMATED VEHICLE PRICE
-                    </div>
-                    <div class="price-result-value">
-                        {prediction:,.2f}
-                    </div>
-                    <div class="price-result-description">
-                        {brand} {vehicle_model} &nbsp; · &nbsp;
-                        {int(year)} &nbsp; · &nbsp; USED
-                    </div>
-                </div>
-                """
-            )
-
-            st.success(
-                "Your prediction has been saved to Prediction History."
-            )
-
-            st.subheader("Vehicle Overview")
-
-            a, b = st.columns(2)
-
-            with a:
-                st.write(f"**Manufacturer:** {brand}")
-                st.write(f"**Model:** {vehicle_model}")
-                st.write(f"**Year:** {int(year)}")
-                st.write(f"**Engine:** {int(engine_cc)} cc")
-
-            with b:
-                st.write(f"**Gear:** {gear}")
-                st.write(f"**Fuel:** {fuel}")
-                st.write(f"**Town:** {town}")
-                st.write("**Condition:** USED")
+            st.session_state.last_prediction = {
+                "price": prediction,
+                "brand": brand,
+                "model": vehicle_model,
+                "year": int(year),
+                "engine": int(engine_cc),
+                "gear": gear,
+                "fuel": fuel,
+                "town": town,
+            }
 
         except Exception as error:
             st.error(f"Prediction failed: {error}")
+
+    # Render the latest prediction on every rerun.
+    # If session state is unavailable, recover the latest saved prediction
+    # from SQLite so the result does not vanish after a session refresh.
+    result = st.session_state.get("last_prediction")
+
+    if result is None:
+        saved_records = get_predictions()
+        if saved_records:
+            latest = saved_records[0]
+            result = {
+                "price": float(latest[10]),
+                "brand": latest[2],
+                "model": latest[3],
+                "year": int(latest[4]),
+                "engine": int(latest[5]),
+                "gear": latest[6],
+                "fuel": latest[7],
+                "town": latest[8],
+            }
+            st.session_state["last_prediction"] = result
+
+    if result is not None:
+        st.divider()
+        section_title("YOUR VEHICLE VALUATION", "Estimated Price")
+
+        render_html(
+            f"""
+            <div class="price-result">
+                <div class="price-result-label">
+                    ESTIMATED VEHICLE PRICE
+                </div>
+                <div class="price-result-value">
+                    LKR {result['price']:,.2f} Million
+                </div>
+                <div class="price-result-description">
+                    {result['brand']} {result['model']} &nbsp; · &nbsp;
+                    {result['year']} &nbsp; · &nbsp; USED
+                </div>
+            </div>
+            """
+        )
+
+        st.success("Your prediction has been saved to Prediction History.")
+        st.subheader("Vehicle Overview")
+
+        a, b = st.columns(2)
+        with a:
+            st.write(f"**Manufacturer:** {result['brand']}")
+            st.write(f"**Model:** {result['model']}")
+            st.write(f"**Year:** {result['year']}")
+            st.write(f"**Engine:** {result['engine']} cc")
+        with b:
+            st.write(f"**Gear:** {result['gear']}")
+            st.write(f"**Fuel:** {result['fuel']}")
+            st.write(f"**Town:** {result['town']}")
+            st.write("**Condition:** USED")
 
 
 # =========================================================
