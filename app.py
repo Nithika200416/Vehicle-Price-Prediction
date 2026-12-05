@@ -402,7 +402,10 @@ def safe_options(column):
 
 
 def format_price(value):
-    return f"{value:,.2f}"
+    """Format a model/dataset price stored in LKR millions as full Sri Lankan rupees."""
+    if pd.isna(value):
+        return "—"
+    return f"Rs. {float(value) * 1_000_000:,.0f}"
 
 
 def section_title(eyebrow, heading):
@@ -669,8 +672,12 @@ elif page == "Explore":
         col for col in display_columns if col in filtered.columns
     ]
 
+    explore_display = filtered[display_columns].copy()
+    if "Price" in explore_display.columns:
+        explore_display["Price"] = explore_display["Price"].apply(format_price)
+
     st.dataframe(
-        filtered[display_columns],
+        explore_display,
         width="stretch",
         hide_index=True
     )
@@ -713,10 +720,12 @@ elif page == "Analytics":
 
         st.divider()
         st.subheader("Average Price by Manufacturer")
+        st.caption("Prices are displayed in Sri Lankan rupees (LKR).")
 
         brand_average = (
             valid.groupby("Brand")["Price"]
             .mean()
+            .mul(1_000_000)
             .sort_values(ascending=False)
         )
 
@@ -736,10 +745,12 @@ elif page == "Analytics":
 
         st.divider()
         st.subheader("Manufacturing Year vs Average Price")
+        st.caption("Average prices are displayed in Sri Lankan rupees (LKR).")
 
         year_average = (
             valid.groupby("YOM")["Price"]
             .mean()
+            .mul(1_000_000)
             .sort_index()
         )
 
@@ -747,11 +758,13 @@ elif page == "Analytics":
 
         st.divider()
         st.subheader("Price Distribution")
+        st.caption("Price intervals are displayed in Sri Lankan rupees (LKR).")
 
         if valid["Price"].nunique() > 1:
+            prices_in_rupees = valid["Price"] * 1_000_000
             distribution = pd.cut(
-                valid["Price"],
-                bins=min(20, valid["Price"].nunique())
+                prices_in_rupees,
+                bins=min(20, prices_in_rupees.nunique())
             ).value_counts().sort_index()
 
             distribution.index = distribution.index.astype(str)
@@ -838,13 +851,15 @@ elif page == "Compare":
                             row_a["Brand"], row_a["Model"], row_a["YOM"],
                             row_a["Engine (cc)"], row_a["Gear"],
                             row_a["Fuel Type"], row_a["Town"],
-                            row_a["Price"], prediction_a
+                            format_price(row_a["Price"]),
+                            format_price(prediction_a)
                         ],
                         "Vehicle B": [
                             row_b["Brand"], row_b["Model"], row_b["YOM"],
                             row_b["Engine (cc)"], row_b["Gear"],
                             row_b["Fuel Type"], row_b["Town"],
-                            row_b["Price"], prediction_b
+                            format_price(row_b["Price"]),
+                            format_price(prediction_b)
                         ]
                     })
 
@@ -1048,7 +1063,7 @@ elif page == "Predict":
                     ESTIMATED VEHICLE PRICE
                 </div>
                 <div class="price-result-value">
-                    LKR {result['price']:,.2f} Million
+                    {format_price(result['price'])}
                 </div>
                 <div class="price-result-description">
                     {result['brand']} {result['model']} &nbsp; · &nbsp;
@@ -1104,8 +1119,13 @@ elif page == "History":
             f"Total saved USED vehicle predictions: {len(history)}"
         )
 
+        history_display = history.drop(columns=["ID"]).copy()
+        history_display["Predicted Price"] = history_display[
+            "Predicted Price"
+        ].apply(format_price)
+
         st.dataframe(
-            history.drop(columns=["ID"]),
+            history_display,
             width="stretch",
             hide_index=True
         )
@@ -1203,3 +1223,4 @@ render_html(
     </div>
     """
 )
+
